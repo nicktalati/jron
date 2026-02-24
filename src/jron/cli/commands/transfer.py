@@ -80,7 +80,7 @@ def import_entries(file: TextIO, strict: bool) -> None:
                         if len(pending) >= _IMPORT_BATCH_SIZE:
                             flush_pending(commit=False)
                     flush_pending(commit=False)
-            except (json.JSONDecodeError, EntryCodecError, TypeError, ValueError) as e:
+            except (json.JSONDecodeError, EntryCodecError) as e:
                 raise click.ClickException(f"line {lineno}: invalid entry: {e}")
         else:
             for lineno, line in enumerate(file, 1):
@@ -92,7 +92,7 @@ def import_entries(file: TextIO, strict: bool) -> None:
                     if not isinstance(loaded, Mapping):
                         raise EntryCodecError("entry must be a JSON object")
                     entry = decode_entry_dict(loaded, strict=False)
-                except (json.JSONDecodeError, EntryCodecError, TypeError, ValueError):
+                except (json.JSONDecodeError, EntryCodecError):
                     invalid += 1
                     continue
 

@@ -3,13 +3,13 @@ from pathlib import Path
 
 
 def config_dir() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "jron"
+    base = os.environ.get("XDG_CONFIG_HOME", "")
+    return Path(base if base else Path.home() / ".config") / "jron"
 
 
 def data_dir() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "jron"
+    base = os.environ.get("XDG_DATA_HOME", "")
+    return Path(base if base else Path.home() / ".local" / "share") / "jron"
 
 
 def schema_path() -> Path:

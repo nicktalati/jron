@@ -19,7 +19,7 @@ def log(ctx: click.Context, activity: str, args: tuple[str, ...]) -> None:
 
     if activity not in schema.activities:
         known = ", ".join(sorted(schema.activities.keys()))
-        raise click.ClickException(f"Unknown activity '{activity}'. Known: {known}")
+        raise click.ClickException(f"unknown activity '{activity}'. Known: {known}")
 
     activity_def = schema.activities[activity]
 

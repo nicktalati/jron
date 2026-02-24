@@ -1,8 +1,11 @@
+import logging
 from collections.abc import Mapping
 from datetime import datetime
 
 from jron.core.schema import ActivityDef, FieldType
 from jron.core.time import format_duration
+
+logger = logging.getLogger(__name__)
 
 
 def format_fields(
@@ -33,4 +36,5 @@ def format_short_date(timestamp: str) -> str:
         ts = datetime.fromisoformat(timestamp)
         return f"{ts.strftime('%b')} {ts.day}"
     except ValueError:
+        logger.warning("unparseable timestamp: %r", timestamp)
         return "invalid"

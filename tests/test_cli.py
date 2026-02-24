@@ -279,3 +279,359 @@ class TestEditCommand:
         result = runner.invoke(app, ["edit", short_id, "fake:123"], env=env)
         assert result.exit_code != 0
         assert "unknown fields" in result.output
+
+
+class TestLogCommand:
+    def test_log_basic_entry(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        assert result.exit_code == 0
+        assert "Logged: run" in result.output
+        assert "4.2" in result.output
+
+    def test_log_with_tags(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "miles:3.1", "+outdoor", "+morning"], env=env)
+        assert result.exit_code == 0
+        assert "+outdoor" in result.output
+        assert "+morning" in result.output
+
+    def test_log_no_fields(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run"], env=env)
+        assert result.exit_code == 0
+        assert "Logged: run" in result.output
+
+    def test_log_unknown_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "swim", "laps:10"], env=env)
+        assert result.exit_code != 0
+        assert "unknown activity" in result.output
+
+    def test_log_unknown_field(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "fake:123"], env=env)
+        assert result.exit_code != 0
+        assert "unknown fields" in result.output
+
+    def test_log_invalid_field_type(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "miles:abc"], env=env)
+        assert result.exit_code != 0
+        assert "field errors" in result.output
+
+    def test_log_with_date_override(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "miles:5.0", "@2025-06-15"], env=env)
+        assert result.exit_code == 0
+        assert "Jun 15" in result.output
+
+    def test_log_with_yesterday(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["log", "run", "miles:3.0", "@yesterday"], env=env)
+        assert result.exit_code == 0
+        assert "Logged: run" in result.output
+
+
+class TestListCommand:
+    def test_list_empty(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["list"], env=env)
+        assert result.exit_code == 0
+        assert "No entries found." in result.output
+
+    def test_list_shows_entries(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "climb", "sends:3"], env=env)
+
+        result = runner.invoke(app, ["list"], env=env)
+        assert result.exit_code == 0
+        assert "run" in result.output
+        assert "climb" in result.output
+        assert "4.2" in result.output
+        assert "3" in result.output
+
+    def test_list_filter_by_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "climb", "sends:3"], env=env)
+
+        result = runner.invoke(app, ["list", "--activity", "run"], env=env)
+        assert result.exit_code == 0
+        assert "run" in result.output
+        assert "climb" not in result.output
+
+    def test_list_filter_by_group(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(
+            Path(env["XDG_CONFIG_HOME"]),
+            """\
+groups:
+  fitness: {}
+  learning: {}
+activities:
+  run:
+    groups: [fitness]
+    fields:
+      miles: { type: float }
+  read:
+    groups: [learning]
+    fields:
+      pages: { type: int }
+""",
+        )
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "read", "pages:50"], env=env)
+
+        result = runner.invoke(app, ["list", "--group", "fitness"], env=env)
+        assert result.exit_code == 0
+        assert "run" in result.output
+        assert "read" not in result.output
+
+    def test_list_filter_by_last(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        # Log one entry now, one backdated
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "run", "miles:1.0", "@2020-01-01"], env=env)
+
+        result = runner.invoke(app, ["list", "--last", "1d"], env=env)
+        assert result.exit_code == 0
+        assert "4.2" in result.output
+        assert "1.0" not in result.output
+
+    def test_list_unknown_group(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["list", "--group", "nonexistent"], env=env)
+        assert result.exit_code != 0
+        assert "unknown group" in result.output
+
+    def test_list_unknown_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["list", "--activity", "bike"], env=env)
+        assert result.exit_code != 0
+        assert "unknown activity" in result.output
+
+    def test_list_invalid_last_duration(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["list", "--last", "abc"], env=env)
+        assert result.exit_code != 0
+        assert "expected duration" in result.output
+
+
+class TestTagsCommand:
+    def test_tags_empty(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["tags"], env=env)
+        assert result.exit_code == 0
+        assert "No tags found." in result.output
+
+    def test_tags_counts(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "+outdoor"], env=env)
+        runner.invoke(app, ["log", "run", "+outdoor", "+morning"], env=env)
+        runner.invoke(app, ["log", "run", "+morning"], env=env)
+
+        result = runner.invoke(app, ["tags"], env=env)
+        assert result.exit_code == 0
+        # outdoor appears twice, morning appears twice
+        assert "outdoor (2)" in result.output
+        assert "morning (2)" in result.output
+
+    def test_tags_filter_by_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "+outdoor"], env=env)
+        runner.invoke(app, ["log", "climb", "+indoor"], env=env)
+
+        result = runner.invoke(app, ["tags", "--activity", "run"], env=env)
+        assert result.exit_code == 0
+        assert "outdoor" in result.output
+        assert "indoor" not in result.output
+
+    def test_tags_unknown_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["tags", "--activity", "bike"], env=env)
+        assert result.exit_code != 0
+        assert "unknown activity" in result.output
+
+    def test_tags_filter_by_group(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(
+            Path(env["XDG_CONFIG_HOME"]),
+            """\
+groups:
+  fitness: {}
+  learning: {}
+activities:
+  run:
+    groups: [fitness]
+    fields: {}
+  read:
+    groups: [learning]
+    fields: {}
+""",
+        )
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "+outdoor"], env=env)
+        runner.invoke(app, ["log", "read", "+quiet"], env=env)
+
+        result = runner.invoke(app, ["tags", "--group", "fitness"], env=env)
+        assert result.exit_code == 0
+        assert "outdoor" in result.output
+        assert "quiet" not in result.output
+
+
+class TestExportCommand:
+    def test_export_empty(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["export"], env=env)
+        assert result.exit_code == 0
+        assert result.output.strip() == ""
+
+    def test_export_jsonl_format(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2", "+outdoor"], env=env)
+
+        result = runner.invoke(app, ["export"], env=env)
+        assert result.exit_code == 0
+        lines = [line for line in result.output.strip().split("\n") if line]
+        assert len(lines) == 1
+        entry = json.loads(lines[0])
+        assert entry["activity"] == "run"
+        assert entry["fields"]["miles"] == 4.2
+        assert entry["tags"] == ["outdoor"]
+        assert "id" in entry
+        assert "timestamp" in entry
+
+    def test_export_filter_by_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "climb", "sends:3"], env=env)
+
+        result = runner.invoke(app, ["export", "--activity", "run"], env=env)
+        assert result.exit_code == 0
+        lines = [line for line in result.output.strip().split("\n") if line]
+        assert len(lines) == 1
+        entry = json.loads(lines[0])
+        assert entry["activity"] == "run"
+
+    def test_export_unknown_activity(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        result = runner.invoke(app, ["export", "--activity", "bike"], env=env)
+        assert result.exit_code != 0
+        assert "unknown activity" in result.output
+
+    def test_export_filter_by_last(self, tmp_path: Path) -> None:
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2"], env=env)
+        runner.invoke(app, ["log", "run", "miles:1.0", "@2020-01-01"], env=env)
+
+        result = runner.invoke(app, ["export", "--last", "1d"], env=env)
+        assert result.exit_code == 0
+        lines = [line for line in result.output.strip().split("\n") if line]
+        assert len(lines) == 1
+        entry = json.loads(lines[0])
+        assert entry["fields"]["miles"] == 4.2
+
+    def test_export_roundtrip_with_import(self, tmp_path: Path) -> None:
+        """Exported data can be re-imported without loss."""
+        env = _env(tmp_path)
+        _write_schema(Path(env["XDG_CONFIG_HOME"]), _RICH_SCHEMA)
+        runner = CliRunner()
+
+        runner.invoke(app, ["log", "run", "miles:4.2", "+outdoor"], env=env)
+        runner.invoke(app, ["log", "climb", "sends:5", "+gym"], env=env)
+
+        exported = runner.invoke(app, ["export"], env=env)
+        assert exported.exit_code == 0
+
+        # Write exported data to a file and reimport into a fresh DB
+        dump = tmp_path / "dump.jsonl"
+        dump.write_text(exported.output)
+
+        env2 = {
+            "XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"],
+            "XDG_DATA_HOME": str(tmp_path / "data2"),
+        }
+        result = runner.invoke(app, ["import", str(dump)], env=env2)
+        assert result.exit_code == 0
+        assert "Imported 2 entries" in result.output
+
+        listed = runner.invoke(app, ["list"], env=env2)
+        assert "run" in listed.output
+        assert "climb" in listed.output

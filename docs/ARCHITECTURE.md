@@ -43,11 +43,13 @@ Import uses a dedicated entry codec boundary that supports both strict mode and
 best-effort normalization. This keeps the database schema stable while ensuring
 read paths stay resilient to malformed historical rows.
 
-## Schema governs writes, not reads
+## Schema governs validation on writes; reads use it for display
 
-The YAML schema defines what fields are valid when creating a new entry. Once
-an entry is stored, it is a historical fact regardless of future schema
-changes.
+The YAML schema defines what fields are valid when creating a new entry. Read
+commands also load the schema for group resolution (`--group` filters) and
+field-type-aware formatting (e.g. displaying durations as `1h30m` instead of
+raw seconds). Once an entry is stored, it is a historical fact regardless of
+future schema changes.
 
 - **Activity deleted:** Old entries remain.
 - **Field added:** Old entries don't have it. Analysis shows `NaN` / reports

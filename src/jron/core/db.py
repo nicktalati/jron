@@ -25,6 +25,10 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_entries_activity ON entries(activity)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_entries_timestamp ON entries(timestamp)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_entries_activity_timestamp"
+        " ON entries(activity, timestamp)"
+    )
     return conn
 
 

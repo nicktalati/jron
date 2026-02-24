@@ -69,13 +69,16 @@ def resolve_activity_filter(
     if activity and group:
         raise click.ClickException("--activity and --group are mutually exclusive")
     if activity:
+        if activity not in schema.activities:
+            known = ", ".join(sorted(schema.activities.keys()))
+            raise click.ClickException(f"unknown activity '{activity}'. Known: {known}")
         return [activity]
     if group:
         if group not in schema.groups:
             known = ", ".join(sorted(schema.groups.keys()))
-            raise click.ClickException(f"Unknown group '{group}'. Known: {known}")
+            raise click.ClickException(f"unknown group '{group}'. Known: {known}")
         names = schema.activities_for_group(group)
         if not names:
-            raise click.ClickException(f"No activities in group '{group}'")
+            raise click.ClickException(f"no activities in group '{group}'")
         return names
     return None

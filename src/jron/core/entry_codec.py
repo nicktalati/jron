@@ -1,9 +1,12 @@
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from jron.core.entry import Entry
 from jron.core.types import FieldValue
+
+logger = logging.getLogger(__name__)
 
 
 class EntryCodecError(ValueError):
@@ -40,6 +43,7 @@ def decode_entry_dict(raw: Mapping[str, Any], *, strict: bool) -> Entry:
 def decode_entry_row(row: Sequence[Any]) -> Entry | None:
     """Decode a database row into an Entry. Returns None when required values are invalid."""
     if len(row) != 5:
+        logger.warning("skipping row with %d columns (expected 5)", len(row))
         return None
     raw: dict[str, Any] = {
         "id": row[0],
@@ -50,7 +54,8 @@ def decode_entry_row(row: Sequence[Any]) -> Entry | None:
     }
     try:
         return decode_entry_dict(raw, strict=False)
-    except EntryCodecError:
+    except EntryCodecError as e:
+        logger.warning("skipping malformed entry (id=%s): %s", row[0], e)
         return None
 
 
